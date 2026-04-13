@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚨 إرسال بلاغ طوارئ</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+
+        body {
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 20px;
+            padding: 30px 20px;
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            color: white;
+        }
+
+        .icon { font-size: 50px; margin-bottom: 10px; }
+        h1 { font-size: 20px; margin-bottom: 8px; color: #ff4444; }
+        p.subtitle { font-size: 13px; color: #aaa; margin-bottom: 20px; }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 16px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            margin: 8px 0;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #ff4444, #cc0000);
+            color: white;
+            box-shadow: 0 5px 20px rgba(255,0,0,0.3);
+        }
+
+        .btn-primary:hover { transform: scale(1.02); }
+        .btn-primary:active { transform: scale(0.98); }
+        .btn-primary:disabled { opacity: 0.6; transform: none; cursor: not-allowed; }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.2);
+            font-size: 15px;
+            padding: 14px;
+        }
+
+        .status {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 10px;
+            display: none;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .status.success { display: block; background: rgba(0,200,80,0.15); border: 1px solid #00c853; color: #69f0ae; }
+        .status.loading { display: block; background: rgba(255,170,0,0.15); border: 1px solid #ffaa00; color: #ffd54f; }
+        .status.error { display: block; background: rgba(255,0,0,0.15); border: 1px solid #ff4444; color: #ff8a80; }
+        .status.info { display: block; background: rgba(0,150,255,0.15); border: 1px solid #2196f3; color: #90caf9; }
+
+        .spinner {
+            display: inline-block; width: 16px; height: 16px;
+            border: 3px solid rgba(255,255,255,0.2);
+            border-top-color: #ffd54f; border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            vertical-align: middle; margin-left: 6px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .accuracy-bar { margin-top: 12px; display: none; }
+        .accuracy-bar .bar-bg { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+        .accuracy-bar .bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s, background 0.5s; }
+        .accuracy-text { font-size: 12px; color: #aaa; margin-top: 5px; }
+
+        #mapSection {
+            display: none;
+            margin-top: 15px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #ff4444;
+        }
+
+        #manualMap { height: 300px; width: 100%; }
+
+        .map-hint {
+            background: rgba(255,68,68,0.2);
+            padding: 10px;
+            font-size: 13px;
+            color: #ff8a80;
+        }
+
+        .btn-confirm {
+            background: linear-gradient(135deg, #00c853, #009624);
+            color: white;
+            box-shadow: 0 5px 20px rgba(0,200,80,0.3);
+        }
+
+        .step-indicator {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+
+        .step {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: #333;
+            transition: all 0.3s;
+        }
+
+        .step.active { background: #ff4444; transform: scale(1.3); }
+        .step.done { background: #00c853; }
+
+        .warning-box {
+            background: rgba(255,170,0,0.1);
+            border: 1px solid #ffaa00;
+            border-radius: 10px;
+            padding: 10px;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #ffd54f;
+            display: none;
+        }
+
+        .token-expired {
+            text-align: center;
+            padding: 40px 20px;
+        }
+
+        .token-expired .icon { font-size: 60px; }
+        .token-expired h2 { color: #ff6b6b; margin: 15px 0 10px; }
+        .token-expired p { color: #aaa; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="step-indicator">
+            <div class="step active" id="step1"></div>
+            <div class="step" id="step2"></div>
+            <div class="step" id="step3"></div>
+        </div>
+
+        <div class="icon">🚨</div>
+        <h1>نظام طوارئ الإطفاء</h1>
+        <p class="subtitle">هنحدد موقعك بدقة ونبعته لأقرب فريق إطفاء</p>
+
+        <!-- ===== الخطوة 1: تحديد GPS ===== -->
+        <div id="phase1">
+            <button class="btn btn-primary" id="sendBtn" onclick="startLocating()">
+                📍 حدد موقعي الآن
+            </button>
+
+            <div class="accuracy-bar" id="accuracyBar">
+                <div class="bar-bg">
+                    <div class="bar-fill" id="barFill"></div>
+                </div>
+                <p class="accuracy-text" id="accuracyText"></p>
+            </div>
+        </div>
+
+        <!-- ===== الخطوة 2: تأكيد/تعديل على الخريطة ===== -->
+        <div id="phase2" style="display:none;">
+            <div id="mapSection" style="display:block;">
+                <div class="map-hint">
+                    ⚠️ لو الدبوس مش في مكانك الصح، <b>اسحبه للمكان الصح</b>
+                </div>
+                <div id="manualMap"></div>
+            </div>
+
+            <div class="warning-box" id="accuracyWarning">
+                ⚠️ الدقة ضعيفة (<span id="warnAccuracy"></span> متر) - <b>عدّل مكان الدبوس على الخريطة</b>
+            </div>
+
+            <button class="btn btn-confirm" onclick="confirmAndSend()" style="margin-top:10px;">
+                ✅ الموقع صح - ابعت البلاغ
+            </button>
+
+            <button class="btn btn-secondary" onclick="retryGPS()" style="margin-top:5px;">
+                🔄 جرب تحديد الموقع تاني
+            </button>
+        </div>
+
+        <!-- ===== الخطوة 3: تأكيد الإرسال ===== -->
+        <div id="phase3" style="display:none;"></div>
+
+        <div class="status" id="statusBox"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // ====== الإعدادات ======
+        const SERVER_URL = "/api/emergency";
+        const TARGET_ACCURACY = 30;
+        const MAX_WAIT = 25000;
+
+        // استخراج التوكن من الـ URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const TOKEN = urlParams.get('token');
+
+        let finalLat = null;
+        let finalLng = null;
+        let gpsAccuracy = null;
+        let userAdjusted = false;
+        let manualMap = null;
+        let marker = null;
+        let bestPosition = null;
+
+        // ====== Enhanced Location Service ======
+        class EnhancedLocationService {
+            constructor() {
+                this.bestPosition = null;
+                this.positions = [];
+                this.watchId = null;
+            }
+
+            getHighAccuracyPosition(options = {}) {
+                const {
+                    targetAccuracy = 20,
+                    maxWait = 30000,
+                    minReadings = 3,
+                    onProgress = null
+                } = options;
+
+                return new Promise((resolve, reject) => {
+                    if (!navigator.geolocation) {
+                        reject(new Error('Geolocation not supported'));
+                        return;
+                    }
+
+                    const startTime = Date.now();
+                    this.positions = [];
+
+                    this.watchId = navigator.geolocation.watchPosition(
+                        (pos) => {
+                            const reading = {
+                                lat: pos.coords.latitude,
+                                lng: pos.coords.longitude,
+                                accuracy: pos.coords.accuracy,
+                                timestamp: pos.timestamp
+                            };
+
+                            this.positions.push(reading);
+                            this.filterOutliers();
+
+                            const best = this.calculateWeightedPosition();
+
+                            if (onProgress) {
+                                onProgress({
+                                    current: best,
+                                    readingsCount: this.positions.length,
+                                    elapsed: Date.now() - startTime
+                                });
+                            }
+
+                            const elapsed = Date.now() - startTime;
+                            const goodEnough = best.accuracy <= targetAccuracy
+                                               && this.positions.length >= minReadings;
+                            const timeUp = elapsed >= maxWait
+                                           && this.positions.length >= minReadings;
+
+                            if (goodEnough || timeUp) {
+                                this.stopWatch();
+                                resolve(best);
+                            }
+                        },
+                        (error) => {
+                            this.stopWatch();
+                            if (this.positions.length > 0) {
+                                resolve(this.calculateWeightedPosition());
+                            } else {
+                                reject(error);
+                            }
+                        },
+                        {
+                            enableHighAccuracy: true,
+                            timeout: 15000,
+                            maximumAge: 0
+                        }
+                    );
+
+                    setTimeout(() => {
+                        if (this.watchId !== null) {
+                            this.stopWatch();
+                            if (this.positions.length > 0) {
+                                resolve(this.calculateWeightedPosition());
+                            } else {
+                                reject(new Error('Timeout'));
+                            }
+                        }
+                    }, maxWait + 5000);
+                });
+            }
+
+            calculateWeightedPosition() {
+                if (this.positions.length === 0) return null;
+                if (this.positions.length === 1) return this.positions[0];
+
+                let totalWeight = 0;
+                let weightedLat = 0;
+                let weightedLng = 0;
+                let bestAccuracy = Infinity;
+
+                const recent = this.positions.slice(-10);
+
+                for (const pos of recent) {
+                    const weight = 1 / (pos.accuracy * pos.accuracy);
+                    weightedLat += pos.lat * weight;
+                    weightedLng += pos.lng * weight;
+                    totalWeight += weight;
+                    bestAccuracy = Math.min(bestAccuracy, pos.accuracy);
+                }
+
+                return {
+                    lat: weightedLat / totalWeight,
+                    lng: weightedLng / totalWeight,
+                    accuracy: bestAccuracy,
+                    readingsUsed: recent.length,
+                    method: 'weighted-average'
+                };
+            }
+
+            filterOutliers() {
+                if (this.positions.length < 3) return;
+
+                const avgLat = this.positions.reduce((s, p) => s + p.lat, 0) / this.positions.length;
+                const avgLng = this.positions.reduce((s, p) => s + p.lng, 0) / this.positions.length;
+
+                this.positions = this.positions.filter(p => {
+                    const dist = this.haversine(p.lat, p.lng, avgLat, avgLng);
+                    return dist < 500;
+                });
+            }
+
+            haversine(lat1, lng1, lat2, lng2) {
+                const R = 6371000;
+                const dLat = (lat2 - lat1) * Math.PI / 180;
+                const dLng = (lng2 - lng1) * Math.PI / 180;
+                const a = Math.sin(dLat/2) * Math.sin(dLat/2)
+                        + Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180)
+                        * Math.sin(dLng/2) * Math.sin(dLng/2);
+                return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            }
+
+            stopWatch() {
+                if (this.watchId !== null) {
+                    navigator.geolocation.clearWatch(this.watchId);
+                    this.watchId = null;
+                }
+            }
+        }
+
+        const locationService = new EnhancedLocationService();
+
+        // ====== الخطوة 1: تحديد الموقع ======
+        async function startLocating() {
+            const btn = document.getElementById("sendBtn");
+            const status = document.getElementById("statusBox");
+            const accuracyBar = document.getElementById("accuracyBar");
+
+            btn.disabled = true;
+            btn.textContent = "جاري تحديد الموقع...";
+            status.className = "status loading";
+            accuracyBar.style.display = "block";
+            setStep(1);
+
+            try {
+                const position = await locationService.getHighAccuracyPosition({
+                    targetAccuracy: TARGET_ACCURACY,
+                    maxWait: MAX_WAIT,
+                    minReadings: 3,
+                    onProgress: (info) => {
+                        status.innerHTML = `
+                            <span class="spinner"></span>
+                            الدقة: <b>${info.current.accuracy.toFixed(0)} متر</b>
+                            (${info.readingsCount} قراءات)
+                        `;
+                        updateAccuracyBar(info.current.accuracy);
+                    }
+                });
+
+                bestPosition = {
+                    coords: {
+                        latitude: position.lat,
+                        longitude: position.lng,
+                        accuracy: position.accuracy
+                    }
+                };
+
+                const lowAccuracy = position.accuracy > TARGET_ACCURACY;
+                goToPhase2(lowAccuracy);
+
+            } catch (error) {
+                if (error.code === 1) {
+                    showError("لازم تسمح بصلاحية الموقع!");
+                } else {
+                    goToPhase2Manual();
+                }
+            }
+        }
+
+        // ====== الخطوة 2: عرض الخريطة للتأكيد ======
+        function goToPhase2(lowAccuracy) {
+            const lat = bestPosition.coords.latitude;
+            const lng = bestPosition.coords.longitude;
+            gpsAccuracy = bestPosition.coords.accuracy;
+
+            finalLat = lat;
+            finalLng = lng;
+
+            document.getElementById("phase1").style.display = "none";
+            document.getElementById("phase2").style.display = "block";
+            document.getElementById("statusBox").style.display = "none";
+            document.getElementById("accuracyBar").style.display = "none";
+            setStep(2);
+
+            if (lowAccuracy || gpsAccuracy > 100) {
+                const warn = document.getElementById("accuracyWarning");
+                document.getElementById("warnAccuracy").textContent = gpsAccuracy.toFixed(0);
+                warn.style.display = "block";
+            }
+
+            initMap(lat, lng, gpsAccuracy);
+        }
+
+        function goToPhase2Manual() {
+            finalLat = 30.0444;
+            finalLng = 31.2357;
+            gpsAccuracy = 99999;
+
+            document.getElementById("phase1").style.display = "none";
+            document.getElementById("phase2").style.display = "block";
+            setStep(2);
+
+            const status = document.getElementById("statusBox");
+            status.className = "status info";
+            status.innerHTML = "📍 مقدرناش نحدد موقعك تلقائي - <b>حرّك الخريطة وحط الدبوس على مكانك</b>";
+
+            initMap(finalLat, finalLng, 99999);
+        }
+
+        // ====== تهيئة الخريطة ======
+        function initMap(lat, lng, accuracy) {
+            if (manualMap) {
+                manualMap.remove();
+            }
+
+            const zoom = accuracy < 50 ? 18 : accuracy < 200 ? 16 : accuracy < 1000 ? 14 : 12;
+
+            manualMap = L.map('manualMap').setView([lat, lng], zoom);
+
+            // ====== طبقات الخريطة ======
+            const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap',
+                maxZoom: 19
+            });
+
+            const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '© Esri',
+                maxZoom: 19
+            });
+
+            const hybridLayer = L.layerGroup([
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                    maxZoom: 19
+                }),
+                L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    opacity: 0.4
+                })
+            ]);
+
+            // الافتراضي: قمر صناعي
+            satelliteLayer.addTo(manualMap);
+
+            L.control.layers({
+                "🗺️ خريطة": streetLayer,
+                "🛰️ قمر صناعي": satelliteLayer,
+                "🌐 هجين": hybridLayer
+            }, null, { position: 'topright' }).addTo(manualMap);
+
+            // ====== دبوس مخصص ======
+            const emergencyIcon = L.divIcon({
+                html: `
+                    <div style="
+                        width: 30px; height: 30px;
+                        background: #ff4444;
+                        border: 3px solid white;
+                        border-radius: 50%;
+                        box-shadow: 0 2px 10px rgba(255,0,0,0.5);
+                        position: relative;
+                    ">
+                        <div style="
+                            width: 10px; height: 10px;
+                            background: white;
+                            border-radius: 50%;
+                            position: absolute;
+                            top: 50%; left: 50%;
+                            transform: translate(-50%, -50%);
+                        "></div>
+                    </div>
+                    <div style="
+                        width: 50px; height: 50px;
+                        background: rgba(255,68,68,0.2);
+                        border: 2px solid rgba(255,68,68,0.4);
+                        border-radius: 50%;
+                        position: absolute;
+                        top: -10px; left: -10px;
+                        animation: pulse 2s infinite;
+                    "></div>
+                `,
+                className: 'custom-marker',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+
+            // CSS للأنيميشن
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes pulse {
+                    0% { transform: scale(1); opacity: 1; }
+                    100% { transform: scale(2); opacity: 0; }
+                }
+                .custom-marker { background: none !important; border: none !important; }
+            `;
+            document.head.appendChild(style);
+
+            marker = L.marker([lat, lng], {
+                draggable: true,
+                autoPan: true,
+                icon: emergencyIcon
+            }).addTo(manualMap);
+
+            // دايرة الدقة
+            let circle = null;
+            if (accuracy < 50000) {
+                circle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#ff4444',
+                    fillColor: '#ff4444',
+                    fillOpacity: 0.1,
+                    weight: 2,
+                    dashArray: '5,5'
+                }).addTo(manualMap);
+            }
+
+            // لما يسحب الدبوس
+            marker.on('dragend', function(e) {
+                const pos = e.target.getLatLng();
+                finalLat = pos.lat;
+                finalLng = pos.lng;
+                userAdjusted = true;
+
+                if (circle) {
+                    manualMap.removeLayer(circle);
+                    circle = null;
+                }
+                document.getElementById("accuracyWarning").style.display = "none";
+            });
+
+            // لما يدوس على الخريطة
+            manualMap.on('click', function(e) {
+                marker.setLatLng(e.latlng);
+                finalLat = e.latlng.lat;
+                finalLng = e.latlng.lng;
+                userAdjusted = true;
+
+                if (circle) {
+                    manualMap.removeLayer(circle);
+                    circle = null;
+                }
+                document.getElementById("accuracyWarning").style.display = "none";
+            });
+
+            setTimeout(() => { manualMap.invalidateSize(); }, 200);
+        }
+
+        // ====== إعادة المحاولة ======
+        function retryGPS() {
+            document.getElementById("phase2").style.display = "none";
+            document.getElementById("phase1").style.display = "block";
+            document.getElementById("sendBtn").disabled = false;
+            document.getElementById("sendBtn").textContent = "📍 حدد موقعي الآن";
+            userAdjusted = false;
+            startLocating();
+        }
+
+        // ====== الخطوة 3: تأكيد وإرسال ======
+        async function confirmAndSend() {
+            setStep(3);
+
+            const status = document.getElementById("statusBox");
+            status.className = "status loading";
+            status.innerHTML = '<span class="spinner"></span> جاري إرسال البلاغ...';
+
+            const reportedAccuracy = userAdjusted ? 10 : gpsAccuracy;
+
+            const payload = {
+                token: TOKEN,
+                latitude: finalLat,
+                longitude: finalLng,
+                accuracy: reportedAccuracy,
+                gpsAccuracy: gpsAccuracy,
+                userAdjusted: userAdjusted,
+                timestamp: new Date().toISOString()
+            };
+
+            try {
+                const response = await fetch(SERVER_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    showSuccess();
+                } else {
+                    // التوكن اتستخدم أو انتهى
+                    showTokenError(data.message || 'حصل خطأ');
+                }
+            } catch (e) {
+                // Fallback
+                const mapsUrl = `https://www.google.com/maps?q=${finalLat},${finalLng}`;
+                status.className = "status success";
+                status.innerHTML = `
+                    ✅ تم تحديد موقعك<br>
+                    📍 ${finalLat.toFixed(6)}, ${finalLng.toFixed(6)}<br>
+                    ${userAdjusted ? '✏️ تم التعديل يدوياً' : `🎯 دقة GPS: ${gpsAccuracy.toFixed(0)} متر`}<br><br>
+                    <a href="${mapsUrl}" target="_blank"
+                       style="color:#69f0ae; font-size:16px; text-decoration:underline;">🗺️ افتح الموقع على Google Maps</a>
+                `;
+
+                document.getElementById("phase2").style.display = "none";
+                document.getElementById("phase3").style.display = "block";
+            }
+        }
+
+        function showSuccess() {
+            const status = document.getElementById("statusBox");
+            status.className = "status success";
+            status.innerHTML = `
+                ✅ <b>تم إرسال البلاغ بنجاح!</b><br>
+                فريق الإطفاء في الطريق إليك 🚒<br>
+                ${userAdjusted ? '✏️ الموقع محدد يدوي على الخريطة' : `🎯 دقة GPS: ${gpsAccuracy.toFixed(0)} متر`}
+            `;
+
+            document.getElementById("phase2").style.display = "none";
+            document.getElementById("phase3").innerHTML = `
+                <div style="font-size:60px; margin:20px 0;">🚒</div>
+                <h2 style="color:#00c853;">تم إرسال البلاغ</h2>
+                <p style="color:#aaa; margin-top:10px;">ابقى في مكان آمن - المساعدة في الطريق</p>
+            `;
+            document.getElementById("phase3").style.display = "block";
+        }
+
+        function showTokenError(message) {
+            const status = document.getElementById("statusBox");
+            status.className = "status error";
+            status.innerHTML = `⛔ ${message}`;
+
+            document.getElementById("phase2").style.display = "none";
+            document.getElementById("phase3").innerHTML = `
+                <div style="font-size:60px; margin:20px 0;">⛔</div>
+                <h2 style="color:#ff6b6b;">${message}</h2>
+                <p style="color:#aaa; margin-top:10px;">تواصل مع الجهة المختصة للحصول على لينك جديد</p>
+            `;
+            document.getElementById("phase3").style.display = "block";
+        }
+
+        // ====== أدوات مساعدة ======
+        function updateAccuracyBar(accuracy) {
+            const fill = document.getElementById("barFill");
+            const text = document.getElementById("accuracyText");
+            let percent = Math.max(0, Math.min(100, ((5000 - accuracy) / 5000) * 100));
+            fill.style.width = percent + "%";
+
+            if (accuracy <= 30) {
+                fill.style.background = "#00c853";
+                text.textContent = `ممتاز! ${accuracy.toFixed(0)} متر`;
+            } else if (accuracy <= 100) {
+                fill.style.background = "#76ff03";
+                text.textContent = `جيد جداً: ${accuracy.toFixed(0)} متر`;
+            } else if (accuracy <= 500) {
+                fill.style.background = "#ffab00";
+                text.textContent = `مقبول: ${accuracy.toFixed(0)} متر - استنى شوية`;
+            } else {
+                fill.style.background = "#ff4444";
+                text.textContent = `ضعيف: ${accuracy.toFixed(0)} متر - بنحسّن...`;
+            }
+        }
+
+        function setStep(n) {
+            for (let i = 1; i <= 3; i++) {
+                const el = document.getElementById("step" + i);
+                el.className = "step";
+                if (i < n) el.classList.add("done");
+                if (i === n) el.classList.add("active");
+            }
+        }
+
+        function showError(msg) {
+            const status = document.getElementById("statusBox");
+            const btn = document.getElementById("sendBtn");
+            status.className = "status error";
+            status.innerHTML = `❌ ${msg}<br><small>فعّل GPS من إعدادات الموبايل وجرب تاني</small>`;
+            btn.disabled = false;
+            btn.textContent = "📍 حدد موقعي الآن";
+            document.getElementById("accuracyBar").style.display = "none";
+        }
+    </script>
+</body>
+</html>

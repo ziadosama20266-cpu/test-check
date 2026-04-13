@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚒 نظام الطوارئ - لوحة التحكم</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+
+        body {
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 20px;
+            padding: 30px 20px;
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+            color: white;
+        }
+
+        .icon { font-size: 50px; margin-bottom: 10px; }
+        h1 { font-size: 22px; margin-bottom: 5px; }
+        p.subtitle { font-size: 13px; color: #aaa; margin-bottom: 25px; }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 16px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            margin: 10px 0;
+            transition: all 0.3s;
+        }
+
+        .btn-generate {
+            background: linear-gradient(135deg, #ff4444, #cc0000);
+            color: white;
+            box-shadow: 0 5px 20px rgba(255,0,0,0.3);
+        }
+
+        .btn-generate:hover { transform: scale(1.02); }
+        .btn-generate:active { transform: scale(0.98); }
+
+        .btn-dashboard {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.2);
+            font-size: 15px;
+            padding: 14px;
+            text-decoration: none;
+            display: block;
+            text-align: center;
+            border-radius: 15px;
+            margin-top: 10px;
+        }
+
+        .btn-dashboard:hover { background: rgba(255,255,255,0.15); }
+
+        .result-box {
+            display: none;
+            margin-top: 20px;
+            background: rgba(0,200,80,0.1);
+            border: 1px solid #00c853;
+            border-radius: 12px;
+            padding: 15px;
+            text-align: right;
+        }
+
+        .result-box h3 { color: #69f0ae; font-size: 15px; margin-bottom: 10px; }
+
+        .link-display {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 12px;
+            color: #90caf9;
+            word-break: break-all;
+            margin-bottom: 10px;
+            text-align: left;
+            direction: ltr;
+            user-select: all;
+        }
+
+        .btn-copy {
+            background: #2196f3;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            width: 100%;
+            transition: all 0.3s;
+        }
+
+        .btn-copy:hover { background: #1976d2; }
+        .btn-copy.copied { background: #00c853; }
+
+        .btn-share {
+            background: #25d366;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            width: 100%;
+            margin-top: 8px;
+            transition: all 0.3s;
+        }
+
+        .btn-share:hover { background: #1da851; }
+
+        .info-text {
+            font-size: 12px;
+            color: #ffd54f;
+            margin-top: 10px;
+            line-height: 1.6;
+        }
+
+        .spinner-small {
+            display: inline-block; width: 14px; height: 14px;
+            border: 2px solid rgba(255,255,255,0.2);
+            border-top-color: white; border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            vertical-align: middle; margin-left: 6px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="icon">🚒</div>
+        <h1>نظام طوارئ الإطفاء</h1>
+        <p class="subtitle">أنشئ لينك للمُبلّغ عشان يبعتلنا موقعه</p>
+
+        <button class="btn btn-generate" id="generateBtn" onclick="generateLink()">
+            🔗 أنشئ لينك بلاغ جديد
+        </button>
+
+        <div class="result-box" id="resultBox">
+            <h3>✅ تم إنشاء اللينك</h3>
+            <div class="link-display" id="linkDisplay"></div>
+
+            <button class="btn-copy" id="copyBtn" onclick="copyLink()">
+                📋 نسخ اللينك
+            </button>
+
+            <button class="btn-share" onclick="shareWhatsApp()">
+                💬 مشاركة عبر واتساب
+            </button>
+
+            <div class="info-text">
+                ⚠️ اللينك ده يستخدم <b>مرة واحدة بس</b> وصالح لمدة <b>30 دقيقة</b>
+            </div>
+        </div>
+
+        <a href="/dashboard" class="btn-dashboard">
+            📊 لوحة البلاغات (Dashboard)
+        </a>
+    </div>
+
+    <script>
+        let currentLink = '';
+
+        async function generateLink() {
+            const btn = document.getElementById('generateBtn');
+            const resultBox = document.getElementById('resultBox');
+
+            btn.innerHTML = '<span class="spinner-small"></span> جاري الإنشاء...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/generate-token');
+                const data = await response.json();
+
+                if (data.success) {
+                    currentLink = data.link;
+                    document.getElementById('linkDisplay').textContent = data.link;
+                    resultBox.style.display = 'block';
+                    document.getElementById('copyBtn').textContent = '📋 نسخ اللينك';
+                    document.getElementById('copyBtn').classList.remove('copied');
+                }
+            } catch (e) {
+                alert('حصل خطأ، جرب تاني');
+            }
+
+            btn.innerHTML = '🔗 أنشئ لينك بلاغ جديد';
+            btn.disabled = false;
+        }
+
+        function copyLink() {
+            navigator.clipboard.writeText(currentLink).then(() => {
+                const btn = document.getElementById('copyBtn');
+                btn.textContent = '✅ تم النسخ!';
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.textContent = '📋 نسخ اللينك';
+                    btn.classList.remove('copied');
+                }, 2000);
+            });
+        }
+
+        function shareWhatsApp() {
+            const text = `🚨 بلاغ طوارئ - ابعتلنا موقعك من اللينك ده:\n${currentLink}`;
+            const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank');
+        }
+    </script>
+</body>
+</html>
